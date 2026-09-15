@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <script>
+    window.addEventListener('error', function(e){
+      var el = document.getElementById('runtime-err');
+      if (!el) return;
+      el.textContent = '오류: ' + (e.message || 'unknown');
+      el.classList.remove('hidden');
+    });
+    window.addEventListener('unhandledrejection', function(e){
+      var el = document.getElementById('runtime-err');
+      if (!el) return;
+      el.textContent = '오류: ' + ((e.reason && e.reason.message) || 'promise');
+      el.classList.remove('hidden');
+    });
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chart Replayer — 시나리오 OHLCV 생성 · 리플레이 · 녹화</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header id="topbar">
+    <button id="btn-nav" aria-label="사이드바 열기"><span></span><span></span><span></span></button>
+    <div class="brand"><i class="brand-mark"></i>Chart Replayer</div>
+    <div class="badges">
+      <span id="badge-scenario" class="badge accent">—</span>
+      <span id="badge-tf" class="badge">—</span>
+      <span id="badge-base" class="badge subtle hidden"></span>
+      <span id="badge-zoom" class="badge subtle hidden"></span>
+    </div>
+    <span id="runtime-err" class="badge hidden" style="border-color:#a33;color:#ff9b9b"></span>
+    <div class="spacer"></div>
+    <button id="btn-share">공유</button>
+    <button id="btn-png">PNG</button>
+    <button id="btn-help" aria-label="도움말">?</button>
+  </header>
+
+  <div id="layout">
+    <aside id="sidebar">
+      <h1>시나리오 스튜디오</h1>
+      <p class="subtitle">OHLCV 생성 · 리플레이 · 녹화</p>
+
+      <section>
+        <h2>시나리오</h2>
+        <div id="scenario-grid"></div>
+        <p id="scenario-desc" class="hint"></p>
+      </section>
+
+      <section>
+        <h2>페이즈 설계도</h2>
+        <div id="phase-timeline"></div>
+        <p class="hint">색=방향 · 밝기=변동성. 클릭하면 JSON 편집으로 이동.</p>
+      </section>
+
+      <section>
+        <h2>설정</h2>
+        <div class="row">
+          <label>캔들 수 <input type="number" id="bars" value="150" min="30" max="2000" /></label>
+          <label>시작 가격 <input type="number" id="base-price" value="1000" min="0.0001" step="any" /></label>
+        </div>
+        <div class="row">
+          <label>타임프레임
+            <select id="timeframe">
+              <option value="1m">1분</option>
+              <option value="3m">3분</option>
+              <option value="5m">5분</option>
+              <option value="10m">10분</option>
+              <option value="15m">15분</option>
+              <option value="30m">30분</option>
+              <option value="1h" selected>1시간</option>
+              <option value="2h">2시간</option>
+              <option value="4h">4시간</option>
+              <option value="1d">1일</option>
+              <option value="4d">4일</option>
+              <option value="1w">1주</option>
+              <option value="1M">1개월</option>
+              <option value="1y">1년</option>
+            </select>
+          </label>
+        </div>
+        <label class="seed-row">시드 <em class="det-hint">같은 시드 = 같은 차트</em>
+          <input type="text" id="seed" value="replayer" />
+          <button id="btn-dice" title="새 시드 뽑기">랜덤</button>
+        </label>
+      </section>
+
+      <section>
+        <h2>조절</h2>
+        <div id="macro-row">
+          <button class="macro-btn" data-macro="dynamic">역동적</button>
+          <button class="macro-btn" data-macro="smooth">스무스</button>
+          <button class="macro-btn" data-macro="calm">안정</button>
+          <button class="macro-btn" data-macro="shock">충격적</button>
+          <button class="macro-btn" data-macro="reset">기본</button>
+        </div>
+        <div id="sliders"></div>
+      </section>
+
+      <section>
+        <details>
+          <summary>고급 엔진 파라미터</summary>
+          <p class="hint">미시구조 레이어별 세부 계수. 기본값은 몬테카를로 검증으로 보정.</p>
+          <div id="adv-sliders"></div>
+        </details>
+      </section>
+
+      <section>
+        <details>
+          <summary>페이즈 편집 (JSON)</summary>
+          <p class="hint">drift·vol·kappa 등은 %/bar. bars는 전체 캔들 수 비율로 조정됨.</p>
+          <textarea id="phase-json" rows="10" spellcheck="false"></textarea>
+          <div class="row">
+            <button id="btn-apply-phases">적용</button>
+            <button id="btn-reset-phases">프리셋 복원</button>
+          </div>
+        </details>
+      </section>
+
+      <section class="btn-block">
+        <button id="btn-generate" class="primary">차트 생성</button>
+        <div class="row">
+          <button id="btn-play">재생</button>
+          <button id="btn-record" class="record">녹화 시작</button>
+        </div>
+        <div class="row">
+          <button id="btn-start">처음으로</button>
+          <button id="btn-step-back">&minus;1봉</button>
+          <button id="btn-step-fwd">+1봉</button>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="chk-ticks" checked />
+          틱 경로 애니메이션
+        </label>
+        <div class="row">
+          <label class="grow">재생 속도
+            <input type="range" id="speed" min="1" max="60" value="14" />
+            <span id="speed-val">14 bars/s</span>
+          </label>
+        </div>
+        <div class="row">
+          <button id="btn-csv">CSV</button>
+          <span id="rec-status" class="rec-status hidden">REC 00:00</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>통계</h2>
+        <dl id="stats" class="stats"></dl>
+      </section>
+
+      <footer>
+        Space 재생/정지 · ←/→ 스텝 · R 녹화 · 휠 줌 · 드래그 팬 · 더블클릭 리셋
+      </footer>
+    </aside>
+
+    <main id="stage">
+      <canvas id="chart"></canvas>
+      <div id="type-toggle">
+        <button id="btn-mt-candle" class="on">캔들</button>
+        <button id="btn-mt-line">선</button>
+        <button id="btn-depth" title="장부 깊이 프로파일 표시">매물대</button>
+      </div>
+      <div id="timeline-wrap">
+        <input type="range" id="timeline" min="1" max="150" value="150" />
+      </div>
+      <div id="toast" class="hidden"></div>
+    </main>
+  </div>
+
+  <div id="backdrop" class="hidden"></div>
+
+  <div id="modal" class="hidden" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <strong>Chart Replayer 안내</strong>
+      <button id="btn-modal-close">×</button>
+    </div>
+    <div class="modal-body">
+      <h3>시나리오와 시드</h3>
+      <p><b>시나리오</b>는 설계도입니다 — 페이즈(누적·상승·조정…)의 조합으로 가격의 "이야기 구조"를 정의합니다. <b>시드</b>는 난수 키로, 같은 시드+같은 파라미터는 항상 <b>완전히 동일한 차트</b>를 만듭니다(결정론적). `랜덤` 버튼은 시드만 바꿔 같은 설계도의 다른 실현을 뽑습니다.</p>
+      <h3>멀티 타임프레임</h3>
+      <p>항상 베이스 스케일(1분~1시간)에서 미시구조 엔진으로 생성 후 집계합니다. 몬테카를로 검증으로 5분~1주 모든 타임프레임에서 두꺼운 꼬리·변동성 클러스터링·레버리지 효과·거래량 상관(MDH)이 재현됨을 확인했습니다.</p>
+      <h3>오더북 인과 엔진</h3>
+      <p>가격은 플로우(공격 주문)가 잔여 물량(깊이)을 소진하며 만듭니다 — 거래량은 체결량으로 내생 계산됩니다. 두꺼운 장부 돌파는 대량 체결을 동반하고, 박한 장부는 작은 물량으로도 크게 움직이며(얇은 매물), 압축 리필 후 돌파는 스탑 캐스케이드로 물량이 분출됩니다. √V 임팩트 법칙(log|r| ~ 0.5·log V)이 몬테카를로 검증으로 확인되었습니다.</p>
+      <h3>단축키</h3>
+      <table>
+        <tr><td>Space</td><td>재생 / 일시정지</td></tr>
+        <tr><td>← / →</td><td>1봉 뒤 / 앞</td></tr>
+        <tr><td>R</td><td>녹화 시작/중지</td></tr>
+        <tr><td>휠 / 드래그</td><td>줌 / 팬 (재생 중 잠금)</td></tr>
+        <tr><td>더블클릭</td><td>화면 리셋</td></tr>
+      </table>
+      <p class="hint">※ 모든 데이터는 합성 생성물이며 투자 판단의 근거가 될 수 없습니다.</p>
+    </div>
+  </div>
+
+  <script src="src/rng.js"></script>
+  <script src="src/orderbook.js"></script>
+  <script src="src/generator.js"></script>
+  <script src="src/scenarios.js"></script>
+  <script src="src/stats.js"></script>
+  <script src="src/chart.js"></script>
+  <script src="src/recorder.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>

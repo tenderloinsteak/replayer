@@ -1,0 +1,11 @@
+{
+  "name": "chart-replayer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Scenario-driven synthetic OHLCV generator + candle replay + recording tool (LOB v5 engine)",
+  "scripts": {
+    "serve": "python3 serve.py",
+    "test": "node tools/test_gap.js && node tools/test_live_and_queue.js && node tools/test_adversarial_live_feed.js",
+    "validate": "node tools/validate.js"
+  }
+}
